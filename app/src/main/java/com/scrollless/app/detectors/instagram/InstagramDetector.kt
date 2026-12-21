@@ -32,10 +32,40 @@ data class InstagramCompatibilityProfile(
 
 object InstagramProfiles {
     /**
-     * Empty on purpose. No Instagram resource IDs or layout rules have been verified on a device yet,
-     * so no profile is shipped. Add a profile only after capturing evidence (see docs/INSTAGRAM-COMPATIBILITY.md).
+     * TEST PROBE ONLY. Shows the overlay when the Reels viewer's pager ID is present, so the popup
+     * can be tested on a device. It reports no presentation key and no position, so the tracker
+     * can never confirm or count a Reel with it. Replace with a verified counting profile.
      */
-    val verified: List<InstagramCompatibilityProfile> = emptyList()
+    private const val VIEWER_PAGER_ID = "com.instagram.android:id/clips_viewer_view_pager"
+
+    val verified: List<InstagramCompatibilityProfile> = listOf(
+        InstagramCompatibilityProfile(
+            id = "PROBE-viewer-detection-only-459.1.0.56.68",
+            verifiedVersionNames = setOf("459.1.0.56.68"),
+            reader = ViewerReader { root ->
+                val inViewer = containsViewId(root, VIEWER_PAGER_ID)
+                ViewerReading(
+                    viewer = if (inViewer) ViewerKind.REELS_VIEWER else ViewerKind.NON_REELS,
+                    presentationKey = null,
+                    reason = if (inViewer) "probe_viewer_present" else "probe_viewer_absent",
+                )
+            },
+        ),
+    )
+
+    @Suppress("DEPRECATION")
+    private fun containsViewId(node: AccessibilityNodeInfo, id: String): Boolean {
+        if (node.viewIdResourceName == id) return true
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            try {
+                if (containsViewId(child, id)) return true
+            } finally {
+                child.recycle()
+            }
+        }
+        return false
+    }
 }
 
 /**

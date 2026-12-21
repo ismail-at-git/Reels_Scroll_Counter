@@ -30,9 +30,9 @@ class DiagnosticRecorder(
         }
     }
 
-    fun record(reason: String, detail: String = "") {
+    fun record(reason: String, detail: String = "", maxDetailChars: Int = MAX_DETAIL_CHARS) {
         if (!enabled) return
-        queue.trySend("${Instant.now()} $reason ${detail.take(MAX_DETAIL_CHARS)}")
+        queue.trySend("${Instant.now()} $reason ${detail.take(maxDetailChars)}")
     }
 
     fun clear() {
@@ -58,10 +58,12 @@ class DiagnosticRecorder(
         }
     }
 
-    private companion object {
+    companion object {
         const val CLEAR_COMMAND = "\u0000CLEAR"
         const val QUEUE_CAPACITY = 512
         const val MAX_DETAIL_CHARS = 2_000
+        /** A 300-node structural snapshot is roughly 60 KB; keep all of it. */
+        const val MAX_SNAPSHOT_CHARS = 80_000
         const val MAX_FILE_CHARS = 512 * 1024
         const val KEEP_CHARS = 256 * 1024
     }

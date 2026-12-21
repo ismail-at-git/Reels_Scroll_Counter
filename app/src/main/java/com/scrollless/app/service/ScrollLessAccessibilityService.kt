@@ -14,6 +14,7 @@ import com.scrollless.app.data.preferences.AppSettings
 import com.scrollless.app.detectors.instagram.INSTAGRAM_PACKAGE
 import com.scrollless.app.detectors.instagram.InstagramDetector
 import com.scrollless.app.detectors.instagram.readInstagramVersion
+import com.scrollless.app.diagnostics.DiagnosticRecorder
 import com.scrollless.app.diagnostics.snapshotStructure
 import com.scrollless.app.overlay.FloatingCounterController
 import kotlinx.coroutines.CancellationException
@@ -130,7 +131,11 @@ class ScrollLessAccessibilityService : AccessibilityService() {
         try {
             if (captureRequested && root != null && root.packageName?.toString() == INSTAGRAM_PACKAGE) {
                 captureRequested = false
-                container.diagnostics.record("structure_snapshot", snapshotStructure(root))
+                container.diagnostics.record(
+                    "structure_snapshot",
+                    snapshotStructure(root),
+                    maxDetailChars = DiagnosticRecorder.MAX_SNAPSHOT_CHARS,
+                )
             }
             val observation = detector.classify(root, instagramVersion, container.dateProvider.monotonicMs())
             if (observations.trySend(observation).isFailure) {
