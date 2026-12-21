@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ScrollLess</string>
+    <string name="overlay_description">ScrollLess daily Reels counter</string>
+    <string name="overlay_loading">Reels today: …</string>
+    <string name="overlay_count">Reels today: %1$d</string>
+    <string name="accessibility_service_description">Detects when the Instagram Reels viewer is open so ScrollLess can count Reels on this device. Screen text is not stored or sent anywhere.</string>
+</resources>

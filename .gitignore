@@ -1,0 +1,28 @@
+# Gradle / build outputs
+.gradle/
+build/
+*/build/
+.kotlin/
+captures/
+
+# Machine-specific and secret files: never commit
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# IDE personal state (project files like .idea/*.xml shared settings may be kept)
+.idea/workspace.xml
+.idea/caches/
+.idea/deviceStreaming.xml
+*.iml
+
+# Device evidence and diagnostics exports: may contain structural data from your phone
+captures-private/
+*.hprof
+diagnostics*.txt
+scrollless-diagnostics*.txt
+
+# OS
+.DS_Store
+Thumbs.db
