@@ -8,6 +8,9 @@ import com.scrollless.app.core.tracking.ViewerKind
 
 const val INSTAGRAM_PACKAGE = "com.instagram.android"
 
+/** Reels viewer pager seen on device (Instagram 459.1.0.56.68). Its scroll events carry the page index. */
+const val INSTAGRAM_REELS_PAGER_ID = "com.instagram.android:id/clips_viewer_view_pager"
+
 /** Result of reading one Instagram window with a verified compatibility profile. */
 data class ViewerReading(
     val viewer: ViewerKind,
@@ -36,14 +39,12 @@ object InstagramProfiles {
      * can be tested on a device. It reports no presentation key and no position, so the tracker
      * can never confirm or count a Reel with it. Replace with a verified counting profile.
      */
-    private const val VIEWER_PAGER_ID = "com.instagram.android:id/clips_viewer_view_pager"
-
     val verified: List<InstagramCompatibilityProfile> = listOf(
         InstagramCompatibilityProfile(
             id = "PROBE-viewer-detection-only-459.1.0.56.68",
             verifiedVersionNames = setOf("459.1.0.56.68"),
             reader = ViewerReader { root ->
-                val inViewer = containsViewId(root, VIEWER_PAGER_ID)
+                val inViewer = containsViewId(root, INSTAGRAM_REELS_PAGER_ID)
                 ViewerReading(
                     viewer = if (inViewer) ViewerKind.REELS_VIEWER else ViewerKind.NON_REELS,
                     presentationKey = null,

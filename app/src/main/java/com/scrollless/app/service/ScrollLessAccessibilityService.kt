@@ -12,6 +12,8 @@ import com.scrollless.app.core.tracking.Observation
 import com.scrollless.app.core.tracking.ReelsTracker
 import com.scrollless.app.data.preferences.AppSettings
 import com.scrollless.app.detectors.instagram.INSTAGRAM_PACKAGE
+import com.scrollless.app.detectors.instagram.INSTAGRAM_REELS_PAGER_ID
+import java.util.UUID
 import com.scrollless.app.detectors.instagram.InstagramDetector
 import com.scrollless.app.detectors.instagram.readInstagramVersion
 import com.scrollless.app.diagnostics.DiagnosticRecorder
@@ -54,6 +56,7 @@ class ScrollLessAccessibilityService : AccessibilityService() {
     private val resampleRunnable = Runnable { sampleActiveWindow() }
 
     private var tracker = ReelsTracker()
+    private var pagerIndex: Int? = null
     private var settings = AppSettings()
     private var instagramVersion: String? = null
     private var overlay: FloatingCounterController? = null
@@ -82,7 +85,76 @@ class ScrollLessAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || !settings.trackingEnabled) return
+        recordEventDetail(event)
+        onReelsPagerScroll(event)
         sampleActiveWindow()
+    }
+
+    /**
+     * Counting rule based on the Reels pager index (page index reported by TYPE_VIEW_SCROLLED):
+     * - The first index seen in a viewer session is the baseline and is not counted.
+     * - Any later move to a higher index counts once, however many pages it skipped.
+     * - Same index (duplicate event) and backward moves never count.
+     */
+    @Suppress("DEPRECATION")
+    private fun onReelsPagerScroll(event: AccessibilityEvent) {
+        if (event.eventType != AccessibilityEvent.TYPE_VIEW_SCROLLED) return
+        if (event.packageName?.toString() != INSTAGRAM_PACKAGE) return
+        if (!viewerActive.value) return
+        val source = event.source ?: return
+        val isReelsPager = try {
+            source.viewIdResourceName == INSTAGRAM_REELS_PAGER_ID
+        } finally {
+            source.recycle()
+        }
+        if (!isReelsPager) return
+
+        val index = event.toIndex
+        if (index < 0) return
+        val previous = pagerIndex
+        pagerIndex = index
+        when {
+            previous == null -> container.diagnostics.record("pager_baseline", "index=$index")
+            index > previous -> {
+                container.diagnostics.record("pager_forward", "from=$previous to=$index")
+                scope.launch { commitPagerCount() }
+            }
+            else -> container.diagnostics.record("pager_no_count", "from=$previous to=$index")
+        }
+    }
+
+    private suspend fun commitPagerCount() {
+        try {
+            val committed = container.repository.commitPresentation(UUID.randomUUID().toString())
+            container.diagnostics.record(if (committed) "count_committed" else "duplicate_commit_rejected", "pager")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            container.diagnostics.record("database_error", e::class.java.simpleName)
+        }
+    }
+
+    /**
+     * Investigation logging: numeric event fields and the source resource ID only, no text.
+     * Used to find out whether Instagram's pager events carry a usable Reel index.
+     */
+    @Suppress("DEPRECATION")
+    private fun recordEventDetail(event: AccessibilityEvent) {
+        if (event.packageName?.toString() != INSTAGRAM_PACKAGE) return
+        val source = event.source
+        try {
+            container.diagnostics.record(
+                "event_detail",
+                "type=${AccessibilityEvent.eventTypeToString(event.eventType)} " +
+                    "class=${event.className?.toString()?.substringAfterLast('.')} " +
+                    "src=${source?.viewIdResourceName ?: "-"} " +
+                    "from=${event.fromIndex} to=${event.toIndex} count=${event.itemCount} " +
+                    "cur=${event.currentItemIndex} scrollX=${event.scrollX} scrollY=${event.scrollY} " +
+                    "maxX=${event.maxScrollX} maxY=${event.maxScrollY}",
+            )
+        } finally {
+            source?.recycle()
+        }
     }
 
     override fun onInterrupt() {
@@ -151,11 +223,13 @@ class ScrollLessAccessibilityService : AccessibilityService() {
         for (decision in tracker.onObservation(observation)) {
             when (decision) {
                 is Decision.ViewerEntered -> {
+                    pagerIndex = null
                     viewerActive.value = true
                     overlay?.show(settings)
                     diagnostics.record("viewer_entered", decision.reason)
                 }
                 is Decision.ViewerLeft -> {
+                    pagerIndex = null
                     viewerActive.value = false
                     overlay?.hide()
                     diagnostics.record("viewer_left", decision.reason)
