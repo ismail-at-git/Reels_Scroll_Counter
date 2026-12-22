@@ -10,6 +10,7 @@ import com.scrollless.app.ScrollLessApp
 import com.scrollless.app.core.tracking.Decision
 import com.scrollless.app.core.tracking.Observation
 import com.scrollless.app.core.tracking.ReelsTracker
+import com.scrollless.app.core.tracking.ViewerKind
 import com.scrollless.app.data.preferences.AppSettings
 import com.scrollless.app.detectors.instagram.INSTAGRAM_PACKAGE
 import com.scrollless.app.detectors.instagram.INSTAGRAM_REELS_PAGER_ID
@@ -66,6 +67,7 @@ class ScrollLessAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         connected.value = true
+        KeepAliveService.start(this)
         instagramVersion = readInstagramVersion(this)
         val c = container
         overlay = FloatingCounterController(
@@ -85,9 +87,33 @@ class ScrollLessAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || !settings.trackingEnabled) return
-        recordEventDetail(event)
-        onReelsPagerScroll(event)
-        sampleActiveWindow()
+        val pkg = event.packageName?.toString()
+        when {
+            pkg == INSTAGRAM_PACKAGE -> {
+                // Full check only while Instagram is the source of the event.
+                recordEventDetail(event)
+                onReelsPagerScroll(event)
+                sampleActiveWindow()
+            }
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && isLeavingTrackedApp(pkg, event) -> {
+                // Another app (or our own dashboard) came to the front. This ends any Reels session
+                // without reading the other app's screen.
+                if (observations.trySend(
+                        Observation(container.dateProvider.monotonicMs(), ViewerKind.OUTSIDE_TARGET, reason = "other_app_window"),
+                    ).isFailure
+                ) {
+                    container.diagnostics.record("observation_queue_full", "other_app_window")
+                }
+            }
+            // Other apps' scroll and selection events are ignored: they cost CPU and never matter here.
+        }
+    }
+
+    private fun isLeavingTrackedApp(pkg: String?, event: AccessibilityEvent): Boolean {
+        if (pkg == null) return false
+        if (pkg != packageName) return true
+        // Our own dashboard counts as leaving Instagram; our overlay windows do not.
+        return event.className?.toString()?.endsWith("MainActivity") == true
     }
 
     /**
@@ -140,6 +166,7 @@ class ScrollLessAccessibilityService : AccessibilityService() {
      */
     @Suppress("DEPRECATION")
     private fun recordEventDetail(event: AccessibilityEvent) {
+        if (!container.diagnostics.enabled) return
         if (event.packageName?.toString() != INSTAGRAM_PACKAGE) return
         val source = event.source
         try {
@@ -177,6 +204,7 @@ class ScrollLessAccessibilityService : AccessibilityService() {
         overlay = null
         connected.value = false
         viewerActive.value = false
+        KeepAliveService.stop(this)
         scope.cancel()
     }
 
@@ -235,7 +263,10 @@ class ScrollLessAccessibilityService : AccessibilityService() {
                     diagnostics.record("viewer_left", decision.reason)
                 }
                 is Decision.CountPresentation -> commit(decision)
-                is Decision.Ignored -> diagnostics.record("ignored", decision.reason)
+                is Decision.Ignored -> {
+                    // Leaving-app repeats happen on every event; logging them would only fill the log.
+                    if (decision.reason != "outside_target_app") diagnostics.record("ignored", decision.reason)
+                }
                 is Decision.Unsupported -> diagnostics.record("unsupported", decision.reason)
             }
         }

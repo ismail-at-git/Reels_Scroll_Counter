@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ScrollLess</string>
+    <string name="keep_alive_channel_name">Background monitoring</string>
+    <string name="keep_alive_title">ScrollLess is active</string>
+    <string name="keep_alive_text">Counting Reels in Instagram. Tap to open.</string>
     <string name="overlay_description">ScrollLess daily Reels counter</string>
     <string name="overlay_loading">Reels today: …</string>
     <string name="overlay_count">Reels today: %1$d</string>
